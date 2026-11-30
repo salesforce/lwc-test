@@ -5,6 +5,8 @@
  * For full license text, see the LICENSE file in the repo root or https://opensource.org/licenses/MIT
  */
 import ApexMethod from '@salesforce/apex/FooClass.FooMethod';
+import OtherApexMethod from '@salesforce/apex/FooClass.BarMethod';
+import ContinuationMethod from '@salesforce/apexContinuation/FooClass.ContinuationMethod';
 import { refreshApex, getSObjectValue } from '@salesforce/apex';
 
-export { ApexMethod, refreshApex, getSObjectValue };
+export { ApexMethod, OtherApexMethod, ContinuationMethod, refreshApex, getSObjectValue };

@@ -157,8 +157,14 @@ export function lwcVitestConfig(
             // After compilation; replaces jest-transformer's addKnownScopeToken append.
             fixedComponentNames(lwcKnownScopeTokens({ exclude: compileExclude })),
         ],
-        // Resolve bare `lwc` to the engine (parity with @lwc/jest-resolver), via the @wire trap.
-        resolve: { alias: { lwc: fileURLToPath(new URL('./lwc.js', import.meta.url)) } },
+        // The bare names @lwc/jest-resolver allowlists; `lwc` goes to the engine via the @wire trap.
+        // `wire-service` needs no alias: the rollup-plugin's default modules resolve it.
+        resolve: {
+            alias: {
+                lwc: fileURLToPath(new URL('./lwc.js', import.meta.url)),
+                'wire-service-jest-util': '@salesforce/wire-service-jest-util',
+            },
+        },
         test: {
             environment: 'jsdom',
             // Match Jest's jsdom URL (Vitest defaults to http://localhost:3000).

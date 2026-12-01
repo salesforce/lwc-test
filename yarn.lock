@@ -4902,6 +4902,11 @@
     set-cookie-parser "^2.6.0"
     whatwg-encoding "^1.0.5"
 
+"@salesforce/wire-service-jest-util@^4.1.6":
+  version "4.1.6"
+  resolved "https://registry.npmjs.org/@salesforce/wire-service-jest-util/-/wire-service-jest-util-4.1.6.tgz#ca14717a6efe028c4f62f610eb1b3976e4a0c791"
+  integrity sha512-SEadkw5u8B0AYt0/dAGoV5qBhbmERvCle6mlB+EURXQ3mujpC2FWPWBQ6IkaHb5vh0D3tS1BJb3H6Aq1OTufAg==
+
 "@sec-ant/readable-stream@^0.4.1":
   version "0.4.1"
   resolved "https://registry.npmjs.org/@sec-ant/readable-stream/-/readable-stream-0.4.1.tgz"

@@ -116,8 +116,22 @@ The plugin behind this option is exported as `lwcModuleNameMapper({ moduleNameMa
 Snapshots go through [`@lwc/jest-serializer`](https://github.com/salesforce/lwc-test/blob/master/packages/%40lwc/jest-serializer), as with `@lwc/jest-preset`. An element prints its shadow tree under `#shadow-root(open)`, and CSS scope tokens print as `__lwc_scope_token__`.
 
 -   Vitest writes `__snapshots__/<file>.vitest.test.js.snap` with its own header, so Jest and Vitest keep separate snapshot files. The bodies match Jest's.
+-   Snapshot names differ inside `describe` blocks: Vitest writes `outer > inner 1` where Jest writes `outer inner 1`. So don't copy a Jest snapshot file to start a Vitest one; let Vitest write its own.
 -   With `projects` for both shadow modes, both projects share one snapshot file. Where the output differs by shadow mode, branch on `inject('lwcNativeShadow')` and use inline snapshots.
 -   The serializer's `jest` peer dependency is optional, so installing the preset doesn't install Jest.
+
+#### Creating and updating snapshots
+
+-   The first run of a new `toMatchSnapshot()` writes the snapshot and passes. Commit the new `.snap` file.
+-   When `CI` is set, a missing snapshot fails instead and nothing is written. Vitest reports it as `` Snapshot `<name> 1` mismatched ``.
+-   Vitest treats any non-empty `CI` as set, including `CI=false` and `CI=0`, and also detects CI services from their own variables, such as `GITHUB_ACTIONS`. Jest treats `CI=false` as not set. To run outside CI mode, unset `CI` instead.
+-   After an intended change, update snapshots with `npx vitest run -u`. This also updates inline snapshots and drops entries for tests that no longer exist, and it works when `CI` is set.
+
+Under Bazel with [`rules_vitest`](https://github.com/fremtind/rules_vitest) and `snapshots = True`:
+
+-   `bazel test` never writes snapshots back to your source tree. Bazel doesn't pass your shell's variables into tests, so set `CI` in the target's `env` (or with `--test_env=CI=true`). Otherwise Vitest writes a missing snapshot instead of failing the test, and Bazel throws the file away.
+-   `bazel run //<package>:<target>_update_snapshots` updates the snapshots in your source tree, like `vitest run -u`. `<target>` is a `vitest_test`; a `test_suite` has no update target.
+-   The update target only updates `__snapshots__` folders that already exist. For a test's first snapshot, create an empty `__snapshots__` folder next to the test file, then run the update target.
 
 ## Differences from `@lwc/jest-preset`
 

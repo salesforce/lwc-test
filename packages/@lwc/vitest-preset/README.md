@@ -131,7 +131,7 @@ Under Bazel with [`rules_vitest`](https://github.com/fremtind/rules_vitest) and 
 
 -   `bazel test` never writes snapshots back to your source tree. Bazel doesn't pass your shell's variables into tests, so set `CI` in the target's `env` (or with `--test_env=CI=true`). Otherwise Vitest writes a missing snapshot instead of failing the test, and Bazel throws the file away.
 -   `bazel run //<package>:<target>_update_snapshots` updates the snapshots in your source tree, like `vitest run -u`. `<target>` is a `vitest_test`; a `test_suite` has no update target.
--   The update target only updates `__snapshots__` folders that already exist. For a test's first snapshot, create an empty `__snapshots__` folder next to the test file, then run the update target.
+-   The `rules_vitest` docs say the update target only updates `__snapshots__` folders that already exist. Because the update run writes into your source tree, it can still create the folder for a test's first snapshot; in Salesforce Core it does. If yours doesn't, create an empty `__snapshots__` folder next to the test file and run the update target again. Creating the folder first is always safe.
 
 ## Differences from `@lwc/jest-preset`
 

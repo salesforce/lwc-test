@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import { lwcVitestConfig } from '@lwc/vitest-preset';
 
@@ -17,6 +18,10 @@ function integration({ nativeShadow }) {
             ],
         },
     });
+    // For resolver/alias: a resolve.alias to a stub file beats the @salesforce/* mocks.
+    config.resolve.alias['@salesforce/label/c.aliased'] = fileURLToPath(
+        new URL('./src/modules/resolver/alias/labels/aliased.js', import.meta.url)
+    );
     config.test.name = `integration (${nativeShadow ? 'native' : 'synthetic'} shadow)`;
     return config;
 }

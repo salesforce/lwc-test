@@ -38,6 +38,7 @@
         "@lwc/synthetic-shadow": "^9.1.0",
         "@lwc/template-compiler": "^9.1.0",
         "@lwc/wire-service": "^9.1.0",
+        "@salesforce/wire-service-jest-util": "^4.1.6",
         "@types/jasmine": "5.1.4",
         "@types/jest": "^30.0.0",
         "@typescript-eslint/eslint-plugin": "^7.5.0",

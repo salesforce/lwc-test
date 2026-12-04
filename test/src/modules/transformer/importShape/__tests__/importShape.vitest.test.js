@@ -10,9 +10,24 @@ import { createElement } from 'lwc';
 import { getData } from '@salesforce/apex/MyController.getData';
 import ApexBraces from '../apexBraces/apexBraces';
 
+const MESSAGE = `Invalid import from @salesforce/label/c.foo. Only import the default using the following syntax: "import foo from '@salesforce/label/c.foo'".`;
+
 it("rejects a wrong-shaped scoped import with Jest's exact message", async () => {
-    await expect(import('../badLabel/badLabel')).rejects.toMatchObject({
-        message: `Invalid import from @salesforce/label/c.foo. Only import the default using the following syntax: "import foo from '@salesforce/label/c.foo'".`,
+    await expect(import('../badLabel/badLabel')).rejects.toMatchObject({ message: MESSAGE });
+});
+
+it('reports the import at its line in the source file', async () => {
+    const error = await import('../badLabel/badLabel').catch((e) => e);
+    // Vitest-internal field; if it changes, the Vitest matrix in CI shows it.
+    expect(error.__vitest_rollup_error__).toMatchObject({
+        id: expect.stringMatching(/badLabel\/badLabel\.js$/),
+        loc: { line: 10, column: 0 },
+    });
+});
+
+it('rejects a wrong-shaped import in a module that calls vi.mock', async () => {
+    await expect(import('../badLabelViMock/badLabelViMock')).rejects.toMatchObject({
+        message: MESSAGE,
     });
 });
 

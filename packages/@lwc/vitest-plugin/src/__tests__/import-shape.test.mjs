@@ -102,6 +102,13 @@ describe('Apex method imports', () => {
             [`import getData, { other } from '${source}';`, 'getData'],
             [`import { getData as fetchData } from '${source}';`, 'fetchData'],
             [`import {\n    getData,\n    other,\n} from '${source}';`, 'getData'],
+            // "from" inside a comment or as an imported name must not end the rewrite early.
+            [
+                `import {\n    getData,\n    other, // loaded from the server\n} from '${source}';`,
+                'getData',
+            ],
+            [`import { getData, /* from */ other } from '${source}';`, 'getData'],
+            [`import { from } from '${source}';`, 'from'],
         ];
 
         for (const [code, name] of cases) {

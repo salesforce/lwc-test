@@ -252,9 +252,10 @@ const SHAPE_CHECKED_FILE = /\.[jt]s$/;
 // newlines) and write the name back at its own offset, so no position or line moves.
 function apexDefaultImport(code, node) {
     const first = node.specifiers[0];
-    const last = node.specifiers[node.specifiers.length - 1];
     const start = node.start + 'import'.length;
-    const end = code.indexOf('from', last.end);
+    // The `from` keyword is the last one before the source string; an earlier "from" can be in a
+    // comment or be an imported name.
+    const end = code.lastIndexOf('from', node.source.start);
     const blank = code.slice(start, end).replace(/[^\n]/g, ' ');
     const at = first.local.start - start;
     const { name } = first.local;

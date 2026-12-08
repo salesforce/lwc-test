@@ -98,3 +98,12 @@ jobs:
 
             - name: Run plugin and preset node:test tests
               run: yarn test:plugin
+
+            # A snapshot must come out the same on every run. Delete the Vitest snapshot files, write
+            # them again, and fail if any file changed, appeared or is gone.
+            - name: Check Vitest snapshots regenerate unchanged
+              run: |
+                  find test -path '*/__snapshots__/*' -name '*.vitest.test.*.snap' -delete
+                  yarn vitest run --config test/vitest.config.mjs --update
+                  git status --porcelain -- test
+                  test -z "$(git status --porcelain -- test)"

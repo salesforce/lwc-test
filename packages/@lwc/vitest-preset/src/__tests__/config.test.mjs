@@ -56,3 +56,17 @@ describe('lwcVitestConfig moduleNameMapper', () => {
         assert.ok(mapper < names.indexOf('@lwc/vitest-plugin:salesforce-scoped-imports'));
     });
 });
+
+describe('lwcVitestConfig import-shape check', () => {
+    test('runs the import-shape check after both LWC compilers', () => {
+        // It must see compiled JavaScript, not source the compilers haven't transformed yet.
+        const plugins = lwcVitestConfig(import.meta.url).plugins;
+        const names = plugins.map(({ name }) => name);
+        const check = names.indexOf('@lwc/vitest-plugin:salesforce-import-shape');
+        const compilers = names.filter((name) => name === 'rollup-plugin-lwc-compiler');
+        assert.equal(compilers.length, 2);
+        assert.ok(check > names.lastIndexOf('rollup-plugin-lwc-compiler'));
+        // A later `enforce` would move it out of the list order checked above.
+        assert.equal(plugins[check].enforce, undefined);
+    });
+});

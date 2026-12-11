@@ -44,23 +44,40 @@ function integration({ nativeShadow }) {
     };
 }
 
+function ssrIntegration() {
+    return {
+        displayName: {
+            name: `integration (ssr)`,
+            color: 'magenta',
+        },
+
+        rootDir: '<rootDir>/test',
+        preset: '@lwc/jest-preset/ssr',
+        moduleNameMapper: {
+            '^ssr/(.+)$': '<rootDir>/src/modules/ssr/$1/$1',
+        },
+    };
+}
+
+// The same integration tests, with the opt-in SWC compiler of @lwc/jest-transformer.
+function withSwc(project, transformer) {
+    return {
+        ...project,
+        displayName: { name: project.displayName.name + ' (swc)', color: 'yellow' },
+        transform: {
+            '^.+\\.(js|ts|html|css)$': [require.resolve(transformer), { compiler: 'swc' }],
+        },
+    };
+}
+
 module.exports = {
     projects: [
         unitTest({ nativeShadow: false }),
         unitTest({ nativeShadow: true }),
         integration({ nativeShadow: false }),
         integration({ nativeShadow: true }),
-        {
-            displayName: {
-                name: `integration (ssr)`,
-                color: 'magenta',
-            },
-
-            rootDir: '<rootDir>/test',
-            preset: '@lwc/jest-preset/ssr',
-            moduleNameMapper: {
-                '^ssr/(.+)$': '<rootDir>/src/modules/ssr/$1/$1',
-            },
-        },
+        ssrIntegration(),
+        withSwc(integration({ nativeShadow: false }), '@lwc/jest-transformer'),
+        withSwc(ssrIntegration(), '@lwc/jest-transformer/ssr'),
     ],
 };

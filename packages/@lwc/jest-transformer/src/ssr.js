@@ -8,7 +8,7 @@ const jestTranformer = require('./index.js');
 
 module.exports = {
     ...jestTranformer,
-    process(src, filePath) {
-        return jestTranformer.transformLwc(src, filePath, true);
+    process(src, filePath, options) {
+        return jestTranformer.transformLwc(src, filePath, true, options?.transformerConfig);
     },
 };

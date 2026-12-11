@@ -56,29 +56,39 @@ const BABEL_TS_CONFIG = {
     presets: [[babelTsPreset, { allowDeclareFields: true }]],
 };
 
+const SCOPED_IMPORT_PLUGINS = [
+    apexScopedImport,
+    apexContinuationScopedImport,
+    customPermissionImport,
+    i18nScopedImport,
+    labelScopedImport,
+    contentAssetUrlScopedImport,
+    resourceScopedImport,
+    schemaScopedImport,
+    userScopedImport,
+    userPermissionImport,
+    clientScopedImport,
+    messageChannelScopedImport,
+    accessCheck,
+    siteScopedImport,
+];
+const SCOPED_IMPORTS = SCOPED_IMPORT_PLUGINS.map((plugin) => plugin.scopedImport);
+
 const BABEL_CONFIG = {
     sourceMaps: 'both',
     presets: [jestPreset],
-    plugins: [
-        babelDynamicImport,
-        babelCommonJs,
-        apexScopedImport,
-        apexContinuationScopedImport,
-        customPermissionImport,
-        i18nScopedImport,
-        labelScopedImport,
-        contentAssetUrlScopedImport,
-        resourceScopedImport,
-        schemaScopedImport,
-        userScopedImport,
-        userPermissionImport,
-        clientScopedImport,
-        messageChannelScopedImport,
-        accessCheck,
-        siteScopedImport,
-        importMeta,
-    ],
+    plugins: [babelDynamicImport, babelCommonJs, ...SCOPED_IMPORT_PLUGINS, importMeta],
 };
+
+function compilerOf(transformerConfig) {
+    const compiler = transformerConfig?.compiler ?? 'babel';
+    if (compiler !== 'babel' && compiler !== 'swc') {
+        throw new Error(
+            `@lwc/jest-transformer: unknown compiler "${compiler}". Use "babel" or "swc".`
+        );
+    }
+    return compiler;
+}
 
 function isTypeScript(filePath) {
     return path.extname(filePath) === '.ts';
@@ -92,7 +102,8 @@ function transformTypeScript(src, filePath) {
     return code;
 }
 
-function transformLWC(src, filePath, isSSR) {
+function transformLWC(src, filePath, isSSR, transformerConfig) {
+    const compiler = compilerOf(transformerConfig);
     if (isTypeScript(filePath)) {
         src = transformTypeScript(src, filePath);
     }
@@ -150,7 +161,14 @@ function transformLWC(src, filePath, isSSR) {
     // **Note: .html and .css don't return valid sourcemaps cause they are used for rollup
     const config = map && map.version ? { inputSourceMap: map } : {};
 
-    let result = babelCore.transform(code, { ...BABEL_CONFIG, ...config, filename });
+    let result =
+        compiler === 'swc'
+            ? require('./swc').transformWithSwc(code, {
+                  filename,
+                  inputSourceMap: config.inputSourceMap,
+                  scopedImports: SCOPED_IMPORTS,
+              })
+            : babelCore.transform(code, { ...BABEL_CONFIG, ...config, filename });
 
     if (cssScopeTokens) {
         // Modify the code so that it calls into @lwc/jest-shared and adds the scope token as a
@@ -188,8 +206,8 @@ function transformLWC(src, filePath, isSSR) {
     return result;
 }
 module.exports = {
-    process(src, filePath) {
-        return transformLWC(src, filePath, false);
+    process(src, filePath, options) {
+        return transformLWC(src, filePath, false, options?.transformerConfig);
     },
 
     getCacheKey(sourceText, sourcePath, ...rest) {
@@ -204,11 +222,18 @@ module.exports = {
         }
 
         const { NODE_ENV } = process.env;
+        const secondPass =
+            compilerOf(transformConfig.transformerConfig) === 'swc'
+                ? `swc@${require('./swc').loadSwc().version}`
+                : '';
 
         return crypto
             .createHash('md5')
             .update(JSON.stringify(configString), 'utf8')
-            .update(sourceText + sourcePath + configString + NODE_ENV + compilerVersion, 'utf8')
+            .update(
+                sourceText + sourcePath + configString + NODE_ENV + compilerVersion + secondPass,
+                'utf8'
+            )
             .digest('hex');
     },
 };

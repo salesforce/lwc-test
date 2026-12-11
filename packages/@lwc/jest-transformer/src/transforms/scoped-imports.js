@@ -6,8 +6,8 @@
  */
 // Platform imports such as `@salesforce/label/c.foo` do not exist outside Salesforce. Each import
 // becomes a `try { require(source) } catch` that falls back to a default value, so tests run without
-// mocks but can still `jest.mock()` the import. Every scoped import plugin generates its code here,
-// so each fallback value is in one place.
+// mocks but can still `jest.mock()` the import. The Babel plugins and the SWC compiler both generate
+// their code here, so the two compilers always give the same values.
 
 const DEFAULT_ID = '005000000000000000';
 const I18N = {
@@ -160,11 +160,12 @@ function scopedImportCode(kinds, source, specifiers) {
 }
 
 /**
- * Returns a Babel plugin that replaces the scoped imports of one kind.
+ * Returns a Babel plugin that replaces the scoped imports of one kind. Its `scopedImport` property
+ * holds the kind, so the SWC compiler applies the same kinds as the Babel config.
  * @param {string} kind a key of SCOPED_IMPORTS
  */
 function scopedImportPlugin(kind) {
-    return function ({ template }) {
+    const plugin = function ({ template }) {
         return {
             visitor: {
                 ImportDeclaration(path) {
@@ -185,6 +186,8 @@ function scopedImportPlugin(kind) {
             },
         };
     };
+    plugin.scopedImport = kind;
+    return plugin;
 }
 
 module.exports = { scopedImportCode, scopedImportPlugin };

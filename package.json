@@ -35,6 +35,7 @@
         "@lwc/synthetic-shadow": "^9.1.0",
         "@lwc/wire-service": "^9.1.0",
         "@lwc/template-compiler": "^9.1.0",
+        "@swc/core": "^1.16.30",
         "@types/jest": "^30.0.0",
         "@typescript-eslint/eslint-plugin": "^7.5.0",
         "@typescript-eslint/parser": "^7.5.0",

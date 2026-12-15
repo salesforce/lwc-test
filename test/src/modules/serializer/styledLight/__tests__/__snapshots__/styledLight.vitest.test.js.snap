@@ -1,0 +1,13 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`serializes a light DOM component with scoped CSS 1`] = `
+<serializer-component
+  class="__lwc_scope_token__"
+>
+  <h1
+    class="__lwc_scope_token__"
+  >
+    I am a light DOM component
+  </h1>
+</serializer-component>
+`;

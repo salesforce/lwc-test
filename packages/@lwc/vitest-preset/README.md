@@ -105,6 +105,27 @@ Imports made from inside a dependency that Vitest externalizes (runs in Node wit
 
 The plugin behind this option is exported as `lwcModuleNameMapper({ moduleNameMapper, rootDir })`, for configs that build their own plugin list. Put it before `salesforceScopedImports()` from `@lwc/vitest-plugin`, or the mocks claim mapped `@salesforce/*` imports first.
 
+#### transformIgnorePatterns
+
+Files under `node_modules` aren't compiled by default. To compile a package that ships LWC components, such as `lightning-components-stubs`, list what to skip the way Jest's [`transformIgnorePatterns`](https://jestjs.io/docs/configuration#transformignorepatterns-arraystring) does, and leave that package out:
+
+```js
+export default defineConfig(
+    lwcVitestConfig(import.meta.url, {
+        transformIgnorePatterns: ['/node_modules/(?!lightning-components-stubs/)'],
+    })
+);
+```
+
+The rules are Jest's:
+
+-   Patterns are regular expressions. A file whose absolute path matches any of them isn't compiled.
+-   The list replaces the default, which skips `node_modules` and Yarn's `.pnp.*` files. An empty list compiles every file.
+-   `<rootDir>` is the directory of the Vitest config.
+-   Only `.js`, `.ts`, `.html` and `.css` files are compiled.
+
+The files this option compiles always run through Vite, even in a package Vitest would otherwise leave to Node, such as one with `"type": "module"`. So the `@salesforce/*` mocks, `moduleNameMapper` and the `lwc` import work inside them as they do in tests.
+
 ### Custom matchers
 
 `expect().toThrowInConnectedCallback()` and its alias `toThrowErrorInConnectedCallback()` are registered automatically and typed for TypeScript. They behave as they do in [`@lwc/jest-preset`](https://github.com/salesforce/lwc-test/blob/master/packages/%40lwc/jest-preset/README.md#custom-matchers).

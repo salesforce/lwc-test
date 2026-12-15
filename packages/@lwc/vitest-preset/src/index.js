@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import lwc from '@lwc/rollup-plugin';
 import { salesforceImportShape, salesforceScopedImports } from '@lwc/vitest-plugin';
+import { compileExcludeFor, compileInlineFor } from './compile-exclude.js';
 import { lwcModuleNameMapper } from './module-name-mapper.js';
 import { forPrivateMethods } from './private-methods.js';
 import { lwcKnownScopeTokens } from './scope-tokens.js';
@@ -108,9 +109,10 @@ function lwcCoverageExclude() {
 // Vitest config factory for LWC. Call as `lwcVitestConfig(import.meta.url)` from a vitest.config.
 // `nativeShadow: true` skips synthetic-shadow (Jest's `globals['lwc-jest'].nativeShadow`).
 // `moduleNameMapper` takes Jest's moduleNameMapper rules; `<rootDir>` is the config's directory.
+// `transformIgnorePatterns` takes Jest's transformIgnorePatterns, `<rootDir>` included.
 export function lwcVitestConfig(
     importMetaUrl,
-    { nativeShadow = false, moduleNameMapper = {} } = {}
+    { nativeShadow = false, moduleNameMapper = {}, transformIgnorePatterns } = {}
 ) {
     const rootDir = fileURLToPath(new URL('.', importMetaUrl));
     // Compiler options mirroring the jest-transformer config for parity.
@@ -123,8 +125,7 @@ export function lwcVitestConfig(
         enableLwcOn: true,
     };
     // Compile test files too, as Jest does: they can define inline components with decorators.
-    // Like jest-preset's `transform`, compile only .js/.ts/.html/.css; Vite handles the rest (e.g. JSON).
-    const compileExclude = ['**/node_modules/**', /(?<!\.(?:js|ts|html|css))$/];
+    const compileExclude = compileExcludeFor(transformIgnorePatterns, rootDir);
     // enablePrivateMethods is per-namespace in Jest (lightning/interop only), but the plugin
     // exposes only a global flag, so split compilation into two path-scoped instances.
     const compiler = (enablePrivateMethods) =>
@@ -150,7 +151,7 @@ export function lwcVitestConfig(
             // Before the @salesforce/* mocks, which would otherwise claim a mapped specifier first.
             lwcModuleNameMapper({ moduleNameMapper, rootDir }),
             salesforceScopedImports(),
-            lwcTypeScript(),
+            lwcTypeScript({ exclude: compileExclude }),
             // Compile .js/.html/.css LWC bundles (replaces @lwc/jest-transformer's compile job).
             compiler(true),
             compiler(false),
@@ -177,6 +178,7 @@ export function lwcVitestConfig(
             globals: true,
             include: ['**/__tests__/**/*.vitest.test.{js,ts}'],
             setupFiles: ['@lwc/vitest-preset/setup'],
+            server: { deps: { inline: compileInlineFor(transformIgnorePatterns, rootDir) } },
             // TODO: if Jest is deprecated, replace @lwc/jest-serializer with our own serializer.
             // Print LWC elements as @lwc/jest-preset does (#shadow-root, __lwc_scope_token__). Resolve
             // it here: Vitest resolves a bare name from `root`, which may not see the preset's copy.

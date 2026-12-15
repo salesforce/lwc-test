@@ -10,6 +10,11 @@ export interface LwcVitestOptions {
     nativeShadow?: boolean;
     /** Map imports as Jest's `moduleNameMapper` does; `<rootDir>` is the config's directory. */
     moduleNameMapper?: ModuleNameMapper;
+    /**
+     * Jest's `transformIgnorePatterns`: matching files aren't compiled. Replaces the default
+     * (`node_modules` and `.pnp.*`), so allowlist packages as in Jest; `<rootDir>` is the config's directory.
+     */
+    transformIgnorePatterns?: string[];
 }
 
 /** Vitest config for LWC; call as `lwcVitestConfig(import.meta.url)` from a vitest config. */

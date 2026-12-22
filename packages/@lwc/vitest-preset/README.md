@@ -38,6 +38,8 @@ Each test file runs in its own forked process with a fresh module registry (`poo
 
 Setting `isolate: false` (or a pool other than `forks`) in your config overrides this and is **not supported**: module state such as synthetic shadow and the `@wire` registry would leak between files.
 
+The preset resolves `lwc` to its own wrapper around `@lwc/engine-dom`, which lets [`@salesforce/wire-service-jest-util`](https://github.com/salesforce/wire-service-jest-util) control `@wire` adapters. Pointing `lwc` somewhere else in your config, for example with `resolve.alias`, replaces that wrapper and is **not supported**: tests that use wire-service-jest-util fail.
+
 Namespace imports (`import Child from 'x/child'`, or `<x-child>` in a template) are resolved with the standard LWC module config. Point it at your components in an `lwc.config.json` next to the Vitest config, or in an `lwc` key in `package.json`:
 
 ```json
@@ -104,6 +106,27 @@ Vite's `resolve.alias` can't express these rules: a regular-expression alias rep
 Imports made from inside a dependency that Vitest externalizes (runs in Node without transforming it) aren't mapped. To map them, add the package to `test.server.deps.inline`.
 
 The plugin behind this option is exported as `lwcModuleNameMapper({ moduleNameMapper, rootDir })`, for configs that build their own plugin list. Put it before `salesforceScopedImports()` from `@lwc/vitest-plugin`, or the mocks claim mapped `@salesforce/*` imports first.
+
+#### transformIgnorePatterns
+
+Files under `node_modules` aren't compiled by default. To compile a package that ships LWC components, such as `lightning-components-stubs`, list what to skip the way Jest's [`transformIgnorePatterns`](https://jestjs.io/docs/configuration#transformignorepatterns-arraystring) does, and leave that package out:
+
+```js
+export default defineConfig(
+    lwcVitestConfig(import.meta.url, {
+        transformIgnorePatterns: ['/node_modules/(?!lightning-components-stubs/)'],
+    })
+);
+```
+
+The rules are Jest's:
+
+-   Patterns are regular expressions. A file whose absolute path matches any of them isn't compiled.
+-   The list replaces the default, which skips `node_modules` and Yarn's `.pnp.*` files. An empty list compiles every file.
+-   `<rootDir>` is the directory of the Vitest config.
+-   Only `.js`, `.ts`, `.html` and `.css` files are compiled.
+
+The files this option compiles always run through Vite, even in a package Vitest would otherwise leave to Node, such as one with `"type": "module"`. So the `@salesforce/*` mocks, `moduleNameMapper` and the `lwc` import work inside them as they do in tests.
 
 ### Custom matchers
 

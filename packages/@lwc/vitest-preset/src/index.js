@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import lwc from '@lwc/rollup-plugin';
 import { salesforceImportShape, salesforceScopedImports } from '@lwc/vitest-plugin';
+import { compileExcludeFor, compileInlineFor } from './compile-exclude.js';
 import { lwcModuleNameMapper } from './module-name-mapper.js';
 import { forPrivateMethods } from './private-methods.js';
 import { lwcKnownScopeTokens } from './scope-tokens.js';
@@ -105,12 +106,34 @@ function lwcCoverageExclude() {
     };
 }
 
+// Merging configs turns a user's `inline: true` plus our list into `[true]`, which crashes Vitest. So add
+// ours to the merged config, as Vitest adds its own, and skip it if `true` already sends everything to Vite.
+function lwcCompileInline(inline) {
+    return {
+        name: 'lwc-compile-inline',
+        // 'pre': Vitest copies the test config in a normal-order configResolved.
+        configResolved: {
+            order: 'pre',
+            handler({ test }) {
+                if (!inline.length) {
+                    return;
+                }
+                const deps = ((test.server ??= {}).deps ??= {});
+                if (deps.inline !== true) {
+                    (deps.inline ??= []).push(...inline);
+                }
+            },
+        },
+    };
+}
+
 // Vitest config factory for LWC. Call as `lwcVitestConfig(import.meta.url)` from a vitest.config.
 // `nativeShadow: true` skips synthetic-shadow (Jest's `globals['lwc-jest'].nativeShadow`).
 // `moduleNameMapper` takes Jest's moduleNameMapper rules; `<rootDir>` is the config's directory.
+// `transformIgnorePatterns` takes Jest's transformIgnorePatterns, `<rootDir>` included.
 export function lwcVitestConfig(
     importMetaUrl,
-    { nativeShadow = false, moduleNameMapper = {} } = {}
+    { nativeShadow = false, moduleNameMapper = {}, transformIgnorePatterns } = {}
 ) {
     const rootDir = fileURLToPath(new URL('.', importMetaUrl));
     // Compiler options mirroring the jest-transformer config for parity.
@@ -123,8 +146,7 @@ export function lwcVitestConfig(
         enableLwcOn: true,
     };
     // Compile test files too, as Jest does: they can define inline components with decorators.
-    // Like jest-preset's `transform`, compile only .js/.ts/.html/.css; Vite handles the rest (e.g. JSON).
-    const compileExclude = ['**/node_modules/**', /(?<!\.(?:js|ts|html|css))$/];
+    const compileExclude = compileExcludeFor(transformIgnorePatterns, rootDir);
     // enablePrivateMethods is per-namespace in Jest (lightning/interop only), but the plugin
     // exposes only a global flag, so split compilation into two path-scoped instances.
     const compiler = (enablePrivateMethods) =>
@@ -146,11 +168,12 @@ export function lwcVitestConfig(
         oxc: false,
         plugins: [
             lwcCoverageExclude(),
+            lwcCompileInline(compileInlineFor(transformIgnorePatterns, rootDir)),
             lwcStylesheetIds(),
             // Before the @salesforce/* mocks, which would otherwise claim a mapped specifier first.
             lwcModuleNameMapper({ moduleNameMapper, rootDir }),
             salesforceScopedImports(),
-            lwcTypeScript(),
+            lwcTypeScript({ exclude: compileExclude }),
             // Compile .js/.html/.css LWC bundles (replaces @lwc/jest-transformer's compile job).
             compiler(true),
             compiler(false),
@@ -160,8 +183,14 @@ export function lwcVitestConfig(
             // imports. It skips .html and lwcKnownScopeTokens only takes .html, so their order is free.
             salesforceImportShape(),
         ],
-        // Resolve bare `lwc` to the engine (parity with @lwc/jest-resolver), via the @wire trap.
-        resolve: { alias: { lwc: fileURLToPath(new URL('./lwc.js', import.meta.url)) } },
+        // The bare names @lwc/jest-resolver allowlists; `lwc` goes to the engine via the @wire trap.
+        // `wire-service` needs no alias: the rollup-plugin's default modules resolve it.
+        resolve: {
+            alias: {
+                lwc: fileURLToPath(new URL('./lwc.js', import.meta.url)),
+                'wire-service-jest-util': '@salesforce/wire-service-jest-util',
+            },
+        },
         test: {
             environment: 'jsdom',
             // Match Jest's jsdom URL (Vitest defaults to http://localhost:3000).

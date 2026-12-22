@@ -4,14 +4,14 @@
  * SPDX-License-Identifier: MIT
  * For full license text, see the LICENSE file in the repo root or https://opensource.org/licenses/MIT
  */
-import path from 'node:path';
 
 // Like jest-preset's `transform`, compile only .js/.ts/.html/.css; Vite handles the rest (e.g. JSON).
 const NOT_COMPILED_EXTENSION = /(?<!\.(?:js|ts|html|css))$/;
 
-// As in Jest: <rootDir> is replaced as text and the patterns are joined into one regex.
+// As in Jest: <rootDir> is replaced as text and the patterns are joined into one regex. Ids use `/` on
+// every OS, so write the folder that way too; Windows gives `C:\proj\`, and `\p` would be a regex escape.
 function ignoredSource(transformIgnorePatterns, rootDir) {
-    const root = path.resolve(rootDir);
+    const root = rootDir.replaceAll('\\', '/').replace(/\/$/, '');
     return transformIgnorePatterns
         .map((pattern) => pattern.replaceAll('<rootDir>', root))
         .join('|');

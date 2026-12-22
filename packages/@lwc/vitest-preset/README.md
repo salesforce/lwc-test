@@ -38,6 +38,8 @@ Each test file runs in its own forked process with a fresh module registry (`poo
 
 Setting `isolate: false` (or a pool other than `forks`) in your config overrides this and is **not supported**: module state such as synthetic shadow and the `@wire` registry would leak between files.
 
+The preset resolves `lwc` to its own wrapper around `@lwc/engine-dom`, which lets [`@salesforce/wire-service-jest-util`](https://github.com/salesforce/wire-service-jest-util) control `@wire` adapters. Pointing `lwc` somewhere else in your config, for example with `resolve.alias`, replaces that wrapper and is **not supported**: tests that use wire-service-jest-util fail.
+
 Namespace imports (`import Child from 'x/child'`, or `<x-child>` in a template) are resolved with the standard LWC module config. Point it at your components in an `lwc.config.json` next to the Vitest config, or in an `lwc` key in `package.json`:
 
 ```json

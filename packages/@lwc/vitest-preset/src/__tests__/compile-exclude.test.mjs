@@ -10,6 +10,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -85,4 +86,25 @@ describe('compileInlineFor', () => {
             );
         });
     }
+});
+
+describe('<rootDir> on Windows', () => {
+    // The config's folder as Node writes it on Windows; Vite still writes ids there with `/`.
+    const rootDir = fileURLToPath('file:///C:/proj/', { windows: true });
+    const patterns = ['<rootDir>/node_modules/(?!stubs/)'];
+    const stubs = 'C:/proj/node_modules/stubs/a.js';
+    const other = 'C:/proj/node_modules/other/a.js';
+
+    test('compiles the allowlisted package only', () => {
+        assert.equal(rootDir, 'C:\\proj\\');
+        const filter = createFilter(undefined, compileExcludeFor(patterns, rootDir));
+        assert.equal(filter(stubs), true);
+        assert.equal(filter(other), false);
+    });
+
+    test('inlines the allowlisted package only', () => {
+        const [inline] = compileInlineFor(patterns, rootDir);
+        assert.equal(inline.test(stubs), true);
+        assert.equal(inline.test(other), false);
+    });
 });

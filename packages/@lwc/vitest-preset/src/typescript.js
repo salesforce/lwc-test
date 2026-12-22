@@ -19,7 +19,7 @@ const { createFilter } = createRequire(require.resolve('@lwc/rollup-plugin'))(
 // (@api/@track/@wire) intact for the LWC compiler. Vite's esbuild lowers those decorators
 // into runtime __decorate calls, which the compiler can't read, so esbuild must stay off
 // for .ts. Config mirrors @lwc/jest-transformer's BABEL_TS_CONFIG.
-export function lwcTypeScript({ exclude }) {
+export function lwcTypeScript({ exclude } = {}) {
     // Skip what the LWC compile skips: jest-transformer strips types and compiles in one pass.
     const filter = createFilter(undefined, exclude);
     return {

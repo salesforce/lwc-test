@@ -106,6 +106,27 @@ function lwcCoverageExclude() {
     };
 }
 
+// Merging configs turns a user's `inline: true` plus our list into `[true]`, which crashes Vitest. So add
+// ours to the merged config, as Vitest adds its own, and skip it if `true` already sends everything to Vite.
+function lwcCompileInline(inline) {
+    return {
+        name: 'lwc-compile-inline',
+        // 'pre': Vitest copies the test config in a normal-order configResolved.
+        configResolved: {
+            order: 'pre',
+            handler({ test }) {
+                if (!inline.length) {
+                    return;
+                }
+                const deps = ((test.server ??= {}).deps ??= {});
+                if (deps.inline !== true) {
+                    (deps.inline ??= []).push(...inline);
+                }
+            },
+        },
+    };
+}
+
 // Vitest config factory for LWC. Call as `lwcVitestConfig(import.meta.url)` from a vitest.config.
 // `nativeShadow: true` skips synthetic-shadow (Jest's `globals['lwc-jest'].nativeShadow`).
 // `moduleNameMapper` takes Jest's moduleNameMapper rules; `<rootDir>` is the config's directory.
@@ -147,6 +168,7 @@ export function lwcVitestConfig(
         oxc: false,
         plugins: [
             lwcCoverageExclude(),
+            lwcCompileInline(compileInlineFor(transformIgnorePatterns, rootDir)),
             lwcStylesheetIds(),
             // Before the @salesforce/* mocks, which would otherwise claim a mapped specifier first.
             lwcModuleNameMapper({ moduleNameMapper, rootDir }),
@@ -178,7 +200,6 @@ export function lwcVitestConfig(
             globals: true,
             include: ['**/__tests__/**/*.vitest.test.{js,ts}'],
             setupFiles: ['@lwc/vitest-preset/setup'],
-            server: { deps: { inline: compileInlineFor(transformIgnorePatterns, rootDir) } },
             // TODO: if Jest is deprecated, replace @lwc/jest-serializer with our own serializer.
             // Print LWC elements as @lwc/jest-preset does (#shadow-root, __lwc_scope_token__). Resolve
             // it here: Vitest resolves a bare name from `root`, which may not see the preset's copy.

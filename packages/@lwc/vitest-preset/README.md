@@ -156,6 +156,94 @@ Under Bazel with [`rules_vitest`](https://github.com/fremtind/rules_vitest) and 
 -   `bazel run //<package>:<target>_update_snapshots` updates the snapshots in your source tree, like `vitest run -u`. `<target>` is a `vitest_test`; a `test_suite` has no update target.
 -   The `rules_vitest` docs say the update target only updates `__snapshots__` folders that already exist. Because the update run writes into your source tree, it can still create the folder for a test's first snapshot; in Salesforce Core it does. If yours doesn't, create an empty `__snapshots__` folder next to the test file and run the update target again. Creating the folder first is always safe.
 
+## Migrating `@wire` tests from Jest
+
+[`@salesforce/wire-service-jest-util`](https://github.com/salesforce/wire-service-jest-util) works unchanged: import it as `@salesforce/wire-service-jest-util` or `wire-service-jest-util`, and use either the `register*TestWireAdapter` or the `create*TestWireAdapter` functions. What changes in the test:
+
+-   Rename `<name>.test.js` to `<name>.vitest.test.js`.
+-   Every `jest.*` call becomes `vi.*`: `jest.fn()` becomes `vi.fn()`, `jest.mock()` becomes `vi.mock()`, `jest.spyOn()` becomes `vi.spyOn()`. Import `vi` from `vitest`. `jest.requireActual()` becomes `await vi.importActual()`, which is async.
+-   In a `vi.mock` factory, use `await import()` inside an `async` factory, or load the module in `vi.hoisted()`, instead of `require()`. `require()` doesn't see the preset's aliases, so `require('wire-service-jest-util')` fails with `Cannot find module`.
+-   A `vi.mock` factory must return the module's exports as an object: `{ default: … }` for a default export, or the named exports. A `jest.mock` factory that returns a function, as the default export, fails with `vi.mock(…) is not returning an object`.
+-   `vi.mock` has no `{ virtual: true }`. Every mocked import must resolve, or the test file fails with `Failed to resolve import`. Map an import that doesn't resolve to a stub file with [`moduleNameMapper`](#modulenamemapper), and `vi.mock` it as before.
+-   `jest` isn't defined under Vitest, so stubs that call `jest.fn()`, such as `jest-modules` stubs, fail with `jest is not defined`.
+
+A test with a reactive (`$`) config param gets its first config a microtask after the component connects, under both runners. So `await Promise.resolve()` before checking `getLastConfig()`.
+
+`register*TestWireAdapter` needs no change. It is deprecated and logs a `console.warn` on each call, under both runners; prefer `create*TestWireAdapter` in new tests. For example, for an Apex method:
+
+```js
+import { createElement } from 'lwc';
+import { registerApexTestWireAdapter } from '@salesforce/wire-service-jest-util';
+import getContacts from '@salesforce/apex/ContactController.getContacts';
+import ContactList from 'c/contactList';
+
+const getContactsAdapter = registerApexTestWireAdapter(getContacts);
+
+it('renders contacts', async () => {
+    const elm = createElement('c-contact-list', { is: ContactList });
+    document.body.appendChild(elm);
+    getContactsAdapter.emit([{ Name: 'Ada' }]);
+    await Promise.resolve();
+    // …
+});
+```
+
+With `create*TestWireAdapter`, only the mock changes. A custom adapter, before and after:
+
+```js
+// Jest
+jest.mock('c/greetingApi', () => {
+    const { createTestWireAdapter } = require('@salesforce/wire-service-jest-util');
+    return { getGreeting: createTestWireAdapter() };
+});
+
+// Vitest
+vi.mock('c/greetingApi', async () => {
+    const { createTestWireAdapter } = await import('@salesforce/wire-service-jest-util');
+    return { getGreeting: createTestWireAdapter() };
+});
+```
+
+An Apex method (a default export):
+
+```js
+// Jest
+jest.mock(
+    '@salesforce/apex/ContactController.getContacts',
+    () => {
+        const { createApexTestWireAdapter } = require('@salesforce/wire-service-jest-util');
+        return { default: createApexTestWireAdapter(jest.fn()) };
+    },
+    { virtual: true }
+);
+
+// Vitest: @salesforce/apex/* always resolves, so no stub is needed
+vi.mock('@salesforce/apex/ContactController.getContacts', async () => {
+    const { createApexTestWireAdapter } = await import('@salesforce/wire-service-jest-util');
+    return { default: createApexTestWireAdapter(vi.fn()) };
+});
+```
+
+An LDS adapter, here with `vi.hoisted()` so the factory stays synchronous:
+
+```js
+// Jest
+jest.mock(
+    'lightning/uiRecordApi',
+    () => {
+        const { createLdsTestWireAdapter } = require('@salesforce/wire-service-jest-util');
+        return { getRecord: createLdsTestWireAdapter(jest.fn()) };
+    },
+    { virtual: true }
+);
+
+// Vitest: lightning/uiRecordApi must resolve, so map it to a stub with moduleNameMapper
+const { createLdsTestWireAdapter } = await vi.hoisted(() =>
+    import('@salesforce/wire-service-jest-util')
+);
+vi.mock('lightning/uiRecordApi', () => ({ getRecord: createLdsTestWireAdapter(vi.fn()) }));
+```
+
 ## Differences from `@lwc/jest-preset`
 
 -   **No SSR preset.** There is no counterpart to `@lwc/jest-preset/ssr`.

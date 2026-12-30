@@ -11,7 +11,7 @@
  * node:test in .mjs so Jest and the publish glob skip it; run: node --test <this file>.
  */
 
-import { describe, test } from 'node:test';
+import { afterEach, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseAst } from 'vite';
 
@@ -92,10 +92,29 @@ describe('checked modules', () => {
     });
 });
 
+// The names the rewrite of an Apex import declares: [the import's, then the local name's].
+const apexNames = (output) =>
+    parseAst(output).body.flatMap((node) =>
+        node.type === 'ImportDeclaration'
+            ? node.specifiers.map((s) => s.local.name)
+            : node.type === 'VariableDeclaration'
+            ? node.declarations.map((d) => d.id.name)
+            : []
+    );
+
+// Runs the `let` the rewrite adds, with `value` as what the import resolved to.
+function bind(output, value) {
+    const [declaration, binding] = parseAst(output).body;
+    const temp = declaration.specifiers[0].local.name;
+    const { name } = binding.declarations[0].id;
+    return new Function(temp, `${output.slice(binding.start, binding.end)} return ${name};`)(value);
+}
+
 describe('Apex method imports', () => {
     for (const prefix of ['@salesforce/apex/', '@salesforce/apexContinuation/']) {
         const source = `${prefix}C.getData`;
         const cases = [
+            [`import getData from '${source}';`, 'getData'],
             [`import { getData } from '${source}';`, 'getData'],
             [`import * as getData from '${source}';`, 'getData'],
             [`import { default as getData } from '${source}';`, 'getData'],
@@ -116,22 +135,21 @@ describe('Apex method imports', () => {
                 const input = `${code}\n${name}();\n`;
                 const { code: output, map } = transform(input);
                 assert.equal(map, null);
-                assert.equal(output.length, input.length, 'no offset moves');
-                assert.equal(output.split('\n').length, input.split('\n').length, 'no line moves');
-                const [declaration] = parseAst(output).body;
+                const [declaration, binding] = parseAst(output).body;
                 assert.equal(declaration.source.value, source);
                 assert.deepEqual(
-                    declaration.specifiers.map((s) => [s.type, s.local.name]),
-                    [['ImportDefaultSpecifier', name]]
+                    declaration.specifiers.map((s) => s.type),
+                    ['ImportDefaultSpecifier']
                 );
-                // The code after the import is untouched.
-                assert.equal(output.slice(code.length), input.slice(code.length));
+                assert.equal(binding.kind, 'let');
+                assert.deepEqual(apexNames(output), ['__lwcApex0', name]);
+                // The import keeps its lines, and the lines after it are untouched.
+                const lines = code.split('\n').length;
+                const after = (text) => text.split('\n').slice(lines);
+                assert.equal(output.split('\n').length, input.split('\n').length, 'no line moves');
+                assert.deepEqual(after(output), after(input));
             });
         }
-
-        test(`default import from ${prefix} is left alone`, () => {
-            assert.equal(transform(`import getData from '${source}';`), undefined);
-        });
 
         test(`bare import from ${prefix} is left alone`, () => {
             assert.equal(transform(`import '${source}';`), undefined);
@@ -141,14 +159,54 @@ describe('Apex method imports', () => {
     test('rewrites several Apex imports in one file', () => {
         const input = `import { a } from '@salesforce/apex/C.a';\nimport x from 'y';\nimport * as b from '@salesforce/apexContinuation/C.b';\n`;
         const { code } = transform(input);
-        assert.deepEqual(
-            parseAst(code).body.map((n) => n.specifiers.map((s) => [s.type, s.local.name])),
-            [
-                [['ImportDefaultSpecifier', 'a']],
-                [['ImportDefaultSpecifier', 'x']],
-                [['ImportDefaultSpecifier', 'b']],
-            ]
-        );
+        assert.deepEqual(apexNames(code), ['__lwcApex0', 'a', 'x', '__lwcApex1', 'b']);
+    });
+});
+
+describe('Apex method bindings at runtime', () => {
+    const REGISTRY = Symbol.for('@lwc/vitest-plugin:apex');
+    const output = (name, method = 'C.getData') =>
+        transform(`import ${name} from '@salesforce/apex/${method}';`).code;
+    let created;
+    beforeEach(() => {
+        created = 0;
+        global[REGISTRY] = { fakes: new WeakSet(), create: () => ({ fake: ++created }) };
+    });
+    afterEach(() => {
+        delete global[REGISTRY];
+        delete global.__lwcJestMock_getData;
+        delete global.__lwcJestMock_fetchData;
+    });
+    const pluginFake = () => {
+        const fake = {};
+        global[REGISTRY].fakes.add(fake);
+        return fake;
+    };
+
+    test("the plugin's fake becomes one function per local name, on Jest's global", () => {
+        const first = bind(output('getData'), pluginFake());
+        assert.equal(first, global.__lwcJestMock_getData);
+        assert.equal(bind(output('getData', 'Other.method'), pluginFake()), first);
+        assert.notEqual(bind(output('fetchData'), pluginFake()), first);
+        assert.equal(created, 2);
+    });
+
+    test('a value from a mock is used as is', () => {
+        const mocked = () => 'mocked';
+        assert.equal(bind(output('getData'), mocked), mocked);
+        assert.equal(global.__lwcJestMock_getData, undefined);
+    });
+
+    test('a mock is used as is when no plugin fake was ever loaded', () => {
+        delete global[REGISTRY];
+        assert.equal(bind(output('getData'), 'mocked'), 'mocked');
+    });
+
+    test('a function a test put on the global is used, as in Jest', () => {
+        const seeded = () => 'seeded';
+        global.__lwcJestMock_getData = seeded;
+        assert.equal(bind(output('getData'), pluginFake()), seeded);
+        assert.equal(created, 0);
     });
 });
 

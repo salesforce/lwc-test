@@ -160,7 +160,7 @@ Under Bazel with [`rules_vitest`](https://github.com/fremtind/rules_vitest) and 
 
 -   **No SSR preset.** There is no counterpart to `@lwc/jest-preset/ssr`.
 -   **`import.meta` is not rewritten.** `@lwc/jest-transformer` turns every `import.meta.env.X` into a boolean. Vitest keeps the real `import.meta`. See [`import.meta`](#importmeta).
--   **A broken mapping fails the import.** If no target of a matching `moduleNameMapper` key exists, the import fails. Under Jest, `@lwc/jest-transformer` wraps the `@salesforce/*` imports it mocks in a try/catch, so a broken mapping for one of them quietly falls back to the default mock.
+-   **A broken mapping or a throwing mock factory fails the import.** If no target of a matching `moduleNameMapper` key exists, or a `vi.mock` factory throws, the import fails. Under Jest, `@lwc/jest-transformer` wraps the `@salesforce/*` imports it mocks in a try/catch, so a broken mapping or a throwing `jest.mock` factory for one of them quietly falls back to the default mock.
 
 ### `import.meta`
 

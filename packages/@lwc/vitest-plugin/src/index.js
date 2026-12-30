@@ -35,9 +35,14 @@ function isMockedSpecifier(source) {
 // named imports (their own story).
 const APEX_METHOD_PREFIXES = ['@salesforce/apex/', '@salesforce/apexContinuation/'];
 
-// Callable spy returning a promise, so both @wire and imperative calls work. Vite caches the
-// virtual module per specifier, so all importers share one spy.
-const APEX_METHOD_SOURCE = `import { vi } from 'vitest';\nexport default vi.fn(() => Promise.resolve());`;
+// Promise-returning spy for @wire and imperative calls; a `function`, so `new` works as in Jest.
+// Each is marked as the plugin's, so an import can tell it from a vi.mock and share it per local name.
+const APEX_REGISTRY = "globalThis[Symbol.for('@lwc/vitest-plugin:apex')]";
+const APEX_METHOD_SOURCE = `import { vi } from 'vitest';
+const apex = (${APEX_REGISTRY} ??= { fakes: new WeakSet(), create: () => vi.fn(function () { return Promise.resolve(); }) });
+const fake = apex.create();
+apex.fakes.add(fake);
+export default fake;`;
 
 // Bare `@salesforce/apex` (exact, no slash): real named exports for the module's API -- refreshApex
 // returns a promise, getSObjectValue is a vi.fn() spy. Must be real `export` statements: Vitest's
@@ -247,23 +252,26 @@ function isShapeChecked(source) {
 
 const SHAPE_CHECKED_FILE = /\.[jt]s$/;
 
-// Jest binds the first local name to an Apex method's default export, whatever the shape. Rewrite
-// `import <specifiers> from` to `import <name> from` in place: blank the specifiers (keeping
-// newlines) and write the name back at its own offset, so no position or line moves.
-function apexDefaultImport(code, node) {
-    const first = node.specifiers[0];
+// Jest binds an Apex method import's first local name to the default export if a mock provides one,
+// else to `global.__lwcJestMock_<name>`, whatever the shape. Same here, on the import's own lines.
+function apexBinding(code, node, index) {
+    const { name } = node.specifiers[0].local;
+    const temp = `__lwcApex${index}`;
     const start = node.start + 'import'.length;
     // The `from` keyword is the last one before the source string; an earlier "from" can be in a
     // comment or be an imported name.
     const end = code.lastIndexOf('from', node.source.start);
-    const blank = code.slice(start, end).replace(/[^\n]/g, ' ');
-    const at = first.local.start - start;
-    const { name } = first.local;
-    return { start, end, text: blank.slice(0, at) + name + blank.slice(at + name.length) };
+    const newlines = code.slice(start, end).replace(/[^\n]/g, '');
+    const shared = `globalThis.__lwcJestMock_${name}`;
+    const value = `${APEX_REGISTRY}?.fakes.has(${temp}) ? (${shared} ||= ${APEX_REGISTRY}.create()) : ${temp}`;
+    return [
+        { start, end, text: ` ${temp} ${newlines}` },
+        { start: node.end, end: node.end, text: `let ${name} = ${value};` },
+    ];
 }
 
-// Throws Jest's error for a wrong-shaped import of a mocked module, and rewrites Apex method
-// imports to a default import. Must come after lwc() (and lwcTypeScript()) so it sees plain JS.
+// Throws Jest's error for a wrong-shaped import of a mocked module, and binds Apex method imports
+// as Jest does. Must come after lwc() (and lwcTypeScript()) so it sees plain JS.
 export function salesforceImportShape() {
     return {
         name: '@lwc/vitest-plugin:salesforce-import-shape',
@@ -280,6 +288,7 @@ export function salesforceImportShape() {
                 return;
             }
             const edits = [];
+            let apexImports = 0;
             for (const node of this.parse(code).body) {
                 if (node.type !== 'ImportDeclaration') {
                     continue;
@@ -287,10 +296,8 @@ export function salesforceImportShape() {
                 const source = node.source.value;
                 const { specifiers } = node;
                 if (APEX_METHOD_PREFIXES.some((prefix) => source.startsWith(prefix))) {
-                    const isDefaultOnly =
-                        specifiers.length === 1 && specifiers[0].type === 'ImportDefaultSpecifier';
-                    if (specifiers.length > 0 && !isDefaultOnly) {
-                        edits.push(apexDefaultImport(code, node));
+                    if (specifiers.length > 0) {
+                        edits.push(...apexBinding(code, node, apexImports++));
                     }
                 } else if (
                     isShapeChecked(source) &&

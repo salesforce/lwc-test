@@ -30,7 +30,11 @@ describe('@salesforce/apexContinuation import', () => {
     test('emits a vitest spy that returns a promise', () => {
         const source = loadSpecifier('@salesforce/apexContinuation/StockController.getQuotes');
         assert.match(source, /import \{ vi \} from 'vitest';/);
-        assert.match(source, /export default vi\.fn\(\(\) => Promise\.resolve\(\)\);/);
+        assert.match(
+            source,
+            /create: \(\) => vi\.fn\(function \(\) \{ return Promise\.resolve\(\); \}\)/
+        );
+        assert.match(source, /export default fake;/);
     });
 
     test('produces the same fake as @salesforce/apex/*', () => {

@@ -33,6 +33,12 @@ import getContacts from '@salesforce/apex/ContactController.getContacts';
 vi.mocked(getContacts).mockResolvedValue([]);
 ```
 
+Apex method spies are shared by local name, as in Jest. Every module in a test file that imports an Apex method as `getContacts` gets the same spy, kept on `globalThis.__lwcJestMock_getContacts` (the global `@lwc/jest-transformer` uses):
+
+-   The test's `getContacts` is the component's, even if the two import different methods. One method imported under two names gives two spies.
+-   The spy keeps its calls and results across `vi.resetModules()`. Each test file starts with new spies.
+-   A function already on that global when the module loads is used instead, and a `vi.mock` of the method replaces both.
+
 From `@salesforce/apex`, `getSObjectValue` is a `vi.fn()` spy, but `refreshApex` is a plain function that resolves to `undefined`. To check its calls or change its result, mock the module:
 
 ```js

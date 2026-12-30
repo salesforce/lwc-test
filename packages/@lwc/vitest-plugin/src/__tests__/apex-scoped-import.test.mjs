@@ -29,10 +29,15 @@ describe('@salesforce/apex default-method import', () => {
     test('emits a vitest spy that returns a promise', () => {
         const source = loadSpecifier('@salesforce/apex/FooController.fooMethod');
         assert.match(source, /import \{ vi \} from 'vitest';/);
-        assert.match(source, /export default vi\.fn\(\(\) => Promise\.resolve\(\)\);/);
+        assert.match(
+            source,
+            /create: \(\) => vi\.fn\(function \(\) \{ return Promise\.resolve\(\); \}\)/
+        );
+        assert.match(source, /const fake = apex\.create\(\);\napex\.fakes\.add\(fake\);/);
+        assert.match(source, /export default fake;/);
     });
 
-    test('every apex method specifier gets the same mock source (identity via module cache)', () => {
+    test('every apex method specifier gets the same mock source', () => {
         const a = loadSpecifier('@salesforce/apex/FooController.fooMethod');
         const b = loadSpecifier('@salesforce/apex/BarController.barMethod');
         assert.equal(a, b);
